@@ -74,9 +74,16 @@
 @media(min-width:1221px) and (max-width:1340px){table.lb th:nth-child(11),table.lb td:nth-child(11){display:none}table.lb th,table.lb td{padding-left:8px;padding-right:8px}}
 @media(max-width:1100px){.recent table{display:block;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}}
 .recent td.sd small{display:block;white-space:nowrap;margin-top:2px;color:var(--muted);font:400 11.5px/1 var(--fb);font-variant-numeric:tabular-nums}
+/* pause tracking */
+.pausebtn{align-self:flex-end;margin-bottom:26px;display:inline-flex;align-items:center;gap:8px}.pausebtn .ic{font-size:14px;line-height:1}.pausebtn.on{background:rgba(255,225,77,.14);border-color:rgba(255,225,77,.55);color:var(--lane-y)}
+.pausetag{margin-left:8px;padding:3px 6px 2px;border-radius:3px;background:var(--lane-y);color:#1b1503;font:700 9px/1 var(--fh);letter-spacing:.14em;text-transform:uppercase;vertical-align:middle;white-space:nowrap}
+tr.paused td{opacity:.62}tr.paused td:nth-child(2){opacity:1}
+.pauserow{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px dotted var(--line2)}.pauserow:last-child{border-bottom:0}.pauserow img,.pauserow .av{width:36px;height:36px;border-radius:50%;flex:none;background:#1a2022}
+.pauserow .nm{flex:1;min-width:0}.pauserow .nm b{display:block;font:600 15px/1.2 var(--fh)}.pauserow .nm small{color:var(--muted);font-size:12px}.pauserow .nm small.p{color:var(--lane-y)}
+.pauserow button{min-width:112px}.pausebox p.muted{margin:0 0 8px;font-size:13px;line-height:1.45}
 </style></head>
 <body><main>
-<div class="hdr"><h1>Leaderboard</h1><span class="muted" id="count" style="align-self:flex-end;margin-bottom:28px"></span><div class="seg" id="sortSeg" role="radiogroup" aria-label="Sort standings by" style="align-self:flex-end;margin-bottom:26px;margin-left:auto"><span class="thumb" aria-hidden="true"></span><button type="button" role="radio" data-k="mmr">MMR</button><button type="button" role="radio" data-k="kda">KDA</button><button type="button" role="radio" data-k="kd">KD</button></div><select id="days" style="align-self:flex-end;margin-bottom:26px"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="3650">All time</option></select></div>
+<div class="hdr"><h1>Leaderboard</h1><span class="muted" id="count" style="align-self:flex-end;margin-bottom:28px"></span><div class="seg" id="sortSeg" role="radiogroup" aria-label="Sort standings by" style="align-self:flex-end;margin-bottom:26px;margin-left:auto"><span class="thumb" aria-hidden="true"></span><button type="button" role="radio" data-k="mmr">MMR</button><button type="button" role="radio" data-k="kda">KDA</button><button type="button" role="radio" data-k="kd">KD</button></div><select id="days" style="align-self:flex-end;margin-bottom:26px"><option value="7">Last 7 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option><option value="3650">All time</option></select><button type="button" id="pauseBtn" class="pausebtn" title="Stop recording games for a while (for when you're playing with someone you'd rather not have in your stats)"><span class="ic" aria-hidden="true">⏸</span><span class="tx">Pause tracking</span></button></div>
 <div id="patchBanner"></div><div id="recapBanner"></div><div class="wire" id="wire" hidden><div class="track" id="wireTrack"></div></div>
 <div id="podium" class="podium"></div>
 <p class="muted" id="rankNote" style="text-align:center;font-size:12px;margin:-6px 0 14px">Standings: <span class="term" id="rankNoteMmr" tabindex="0">MMR</span> (your rank as a number) first; players without an MMR yet are ordered by win rate (smoothed so one game can't carry you), then KDA, then games played. Win rate, KDA and souls/min use the selected window.</p>
@@ -84,7 +91,7 @@
 <div class="two"><div><h2>Squad duos <span class="muted" style="font:400 13px var(--fb);letter-spacing:0;text-transform:none">· who wins together</span></h2><div id="duos" class="card">Loading…</div></div><div><h2>Recent games</h2><div id="recent" class="card recent">Loading…</div></div></div>
 </main>
 <script type="module">
-import { api, h, $, pct, ago, dur, fmt, heroes, hero, rankBadge, heroIcon, shell, showError, kda, ratio, kdOf, kdaOf, KD, KDA, term, rowLink, me } from "/js/app.js";
+import { api, h, $, pct, ago, dur, fmt, heroes, hero, rankBadge, heroIcon, shell, showError, kda, ratio, kdOf, kdaOf, KD, KDA, term, rowLink, me, modal } from "/js/app.js";
 $("#rankNoteMmr")?.replaceWith(term("MMR"));
 shell("/");
 const SORTS = {
@@ -99,6 +106,26 @@ const SORTS = {
 };
 const SEG_KEYS = ["mmr", "kda", "kd"];
 let myId = null; me().then((m) => { myId = m.account_id ?? null; if (data.length) render(); }).catch(() => {});
+// Pause tracking: while paused, a player's games are never stored (see src/pause.ts).
+const clock = (t) => new Date(t * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+const pausedTag = (p) => (p.paused_until ? h("span", { class: "pausetag", title: `Tracking paused: games aren't recorded until ${clock(p.paused_until)}, or until resumed` }, "Paused") : "");
+function pauseButton() { const mine = data.find((p) => p.account_id === myId), on = !!mine?.paused_until, b = $("#pauseBtn");
+  b.classList.toggle("on", on); b.querySelector(".ic").textContent = on ? "▶" : "⏸"; b.querySelector(".tx").textContent = on ? `Paused till ${clock(mine.paused_until)}` : "Pause tracking"; }
+async function openPause() {
+  const [m, list] = await Promise.all([me(), api("/players")]); let state = await api("/players/pauses");
+  const admin = m.role === "admin" || m.super, body = h("div", { class: "pausebox" });
+  const people = [...list].sort((a, b) => (b.account_id === m.account_id) - (a.account_id === m.account_id) || a.name.localeCompare(b.name));
+  const draw = () => { const P = new Map(state.pauses.map((x) => [x.account_id, x]));
+    body.replaceChildren(h("p", { class: "muted" }, `While paused, games aren't added to Soul Scribe: not the leaderboard, profiles, duos, recaps or achievements, and they won't be posted. A game in progress when you press Pause or Resume is dropped too. Pauses end on their own after ${state.auto_hours} hours.`),
+      ...people.map((p) => { const pz = P.get(p.account_id), mine = p.account_id === m.account_id, can = mine || admin;
+        const btn = can ? h("button", { type: "button", class: pz ? "primary" : "", onclick: async (e) => { const el = e.currentTarget; el.disabled = true;
+          try { await api(`/players/${p.account_id}/${pz ? "resume" : "pause"}`, { method: "POST" }); state = await api("/players/pauses"); draw(); load(); } catch (err) { el.disabled = false; el.textContent = String(err.message || err).slice(0, 40); } } }, pz ? "Resume" : "Pause") : "";
+        return h("div", { class: "pauserow" }, p.avatar_url ? h("img", { src: p.avatar_url, alt: "" }) : h("span", { class: "av" }),
+          h("div", { class: "nm" }, h("b", {}, p.name, mine ? h("span", { class: "youtag" }, "You") : ""), pz ? h("small", { class: "p" }, `Paused · resumes at ${clock(pz.until)}`) : h("small", {}, "Recording games")), btn); }),
+      admin ? "" : h("p", { class: "muted", style: "margin-top:10px;font-size:12px" }, "You can pause yourself; Andrew can pause anyone.")); };
+  draw(); modal("Pause tracking", body);
+}
+$("#pauseBtn").addEventListener("click", () => openPause().catch((e) => alert(e.message || e)));
 const kdaP = (p) => (p.games ? kdaOf(p.kills, p.deaths, p.assists) : -1), kdP = (p) => (p.games ? kdOf(p.kills, p.deaths) : -1);
 const sorters = {
   mmr: (a, b) => (b.mmr_score ?? -1) - (a.mmr_score ?? -1) || kdaP(b) - kdaP(a) || b.games - a.games,
@@ -134,6 +161,7 @@ async function load() {
 }
 async function render(fresh = false) {
   const out = $("#out"); const players = [...data].sort(sorters[sortKey]);
+  pauseButton();
   $("#rankNote").replaceChildren(SORTS[sortKey].note());
   // FLIP: remember where each row was so the table can slide into the new order
   const before = new Map([...out.querySelectorAll("tbody tr[data-id]")].map((tr) => [tr.dataset.id, tr.getBoundingClientRect().top]));
@@ -168,6 +196,7 @@ async function render(fresh = false) {
       tds[col].classList.add("on");
       const tr = rowLink(h("tr", { "data-id": String(p.account_id), class: p.account_id === myId ? "you" : "" }, ...tds), `/player.html?id=${p.account_id}`);
       if (p.account_id === myId) tr.querySelector(".p").append(h("span", { class: "youtag" }, "You"));
+      if (p.paused_until) { tr.classList.add("paused"); tr.querySelector(".p").append(pausedTag(p)); }
       return tr;
   }));
   const heads = ["#", "Player", "Rank / MMR", "Games", "Win rate", "Avg K / D / A", "KD", "KDA", "Souls/min", "Dmg/game", "Last played"];
@@ -175,7 +204,7 @@ async function render(fresh = false) {
   out.replaceChildren(h("table", { class: "lb" }, h("thead", {}, h("tr", {}, ...heads.map((t, i) => { const k = HEAD_SORT[i]; const th = h("th", { class: (i === col ? "on" : "") + (k ? " sortable" : ""), tabindex: k ? "0" : undefined, title: k ? `Sort by ${SORTS[k].label}` : undefined, "aria-sort": i === col ? "descending" : undefined }, t === "Rank / MMR" ? ["Rank / ", term("MMR")] : t); if (k) { th.addEventListener("click", (e) => { if (!e.target.closest(".term")) setSort(k); }); th.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setSort(k); } }); } return th; }))), h("tbody", {}, ...rows)),
       h("div", { class: "lbcards" }, ...await Promise.all(players.map(async (p, i) => { const wr = p.games ? p.wins / p.games : null;
         return rowLink(h("div", { class: "lbc" + (p.account_id === myId ? " you" : "") + (i < 3 ? " top" + (i + 1) : "") }, h("span", { class: "pos" }, String(i + 1)), p.avatar_url ? h("img", { class: "av", src: p.avatar_url, alt: "" }) : h("span", { class: "av" }),
-          h("div", { class: "who" }, h("b", {}, p.name, p.account_id === myId ? h("span", { class: "youtag" }, "You") : ""), h("span", { class: "stand" }, await standing(p, false))),
+          h("div", { class: "who" }, h("b", {}, p.name, p.account_id === myId ? h("span", { class: "youtag" }, "You") : "", pausedTag(p)), h("span", { class: "stand" }, await standing(p, false))),
           h("div", { class: "nums" }, h("div", {}, h("b", { class: wr == null ? "" : wr >= .5 ? "win" : "loss" }, wr == null ? "–" : pct(wr)), h("i", {}, "win rate")), h("div", {}, p.games ? ratio(kdaOf(p.kills, p.deaths, p.assists), KDA) : h("b", {}, "–"), h("i", {}, "KDA")), h("div", {}, h("b", {}, String(p.games)), h("i", {}, "games")), h("div", {}, h("b", {}, fmt(p.souls_per_min)), h("i", {}, "souls/min")))), `/player.html?id=${p.account_id}`); }))),
       h("div", { class: "lg-key" }, h("span", {}, h("i", { style: "background:var(--accent)" }), "kills"), h("span", {}, h("i", { style: "background:var(--loss)" }), "deaths"), h("span", {}, h("i", { style: "background:var(--sapph)" }), "assists"), h("span", { style: "margin-left:auto" }, "KD = kills ÷ deaths · KDA = (kills + assists) ÷ deaths")));
   if (fresh || matchMedia("(prefers-reduced-motion: reduce)").matches) return;

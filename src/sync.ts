@@ -5,6 +5,7 @@ import { getSetting, setSetting } from "./settings";
 import { feedSync } from "./feed";
 import { refreshAchievements, ACH_VERSION } from "./achievements";
 import { patchWatch } from "./patches";
+import { pauseWindows, wasPaused } from "./pause";
 
 /**
  * Pull each tracked friend's match history + MMR into D1.
@@ -62,7 +63,9 @@ export async function syncPlayer(env: Env, api: DeadlockApi, accountId: number):
   const history = await api.matchHistory(accountId);
   const { results: known } = await env.DB.prepare("SELECT match_id FROM player_matches WHERE account_id=?").bind(accountId).all<{ match_id: number }>();
   const seen = new Set(known.map((k) => k.match_id));
-  const fresh = history.filter((m) => !seen.has(m.match_id));
+  // Games played while this player had tracking paused are never stored.
+  const paused = await pauseWindows(env);
+  const fresh = history.filter((m) => !seen.has(m.match_id) && !wasPaused(paused, accountId, m.start_time, m.match_duration_s));
 
   const stmt = env.DB.prepare(
     `INSERT OR IGNORE INTO player_matches

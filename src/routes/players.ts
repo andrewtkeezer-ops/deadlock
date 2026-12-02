@@ -5,8 +5,10 @@ import { DeadlockApi } from "../deadlock";
 import { bigAvatar } from "../deadlock";
 import { ACHIEVEMENTS, achievementsFor } from "../achievements";
 import { getSetting } from "../settings";
+import { activePauses, AUTO_HOURS } from "../pause";
+import { accountOf, authConfigured, isSuperAdmin, type Identity } from "../auth";
 
-const r = new Hono<{ Bindings: Env }>();
+const r = new Hono<{ Bindings: Env; Variables: { user?: Identity } }>();
 
 /** Friend-group leaderboard. Computed from our own D1 copy, so it's instant. */
 r.get("/leaderboard", async (c) => {
@@ -26,6 +28,7 @@ r.get("/leaderboard", async (c) => {
             AVG(m.hero_damage)                      AS avg_damage,   -- NULL until a game with a full match record is stored
             COUNT(m.hero_damage)                    AS damage_games,
             MAX(m.start_time)                       AS last_played
+            ,(SELECT MAX(s.ended_at) FROM sync_pauses s WHERE s.account_id=p.account_id AND s.started_at<=unixepoch() AND s.ended_at>unixepoch()) AS paused_until
        FROM players p
        LEFT JOIN player_matches m ON m.account_id=p.account_id AND m.start_time>=? AND ${std("m")}
       GROUP BY p.account_id
@@ -62,6 +65,34 @@ r.get("/recent", async (c) => {
 r.get("/", async (c) => {
   const { results } = await c.env.DB.prepare("SELECT account_id, name, avatar_url, last_sync_at, mmr_score, mmr_rank FROM players ORDER BY name").all<Player>();
   return c.json(results.map((p) => ({ ...p, avatar_url: bigAvatar(p.avatar_url) })));
+});
+
+/** Pause tracking: who is paused right now (and until when). */
+r.get("/pauses", async (c) => c.json({ auto_hours: AUTO_HOURS, pauses: await activePauses(c.env) }));
+/** You can pause or resume yourself; admins can do it for anyone. */
+function mayPause(c: { env: Env; get: (k: "user") => Identity | undefined; req: { header: (n: string) => string | undefined } }, id: number) {
+  if (!authConfigured(c.env)) return true;
+  const me = accountOf(c);
+  return me === id || c.get("user")?.role === "admin" || isSuperAdmin(c.env, me);
+}
+r.post("/:id{[0-9]+}/pause", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!mayPause(c, id)) return c.json({ error: "forbidden", message: "You can only pause your own tracking (admins can pause anyone)." }, 403);
+  if (!(await c.env.DB.prepare("SELECT 1 FROM players WHERE account_id=?").bind(id).first())) return c.json({ error: "not tracked" }, 404);
+  const now = Math.floor(Date.now() / 1000);
+  // Already paused: pressing again just restarts the auto-resume clock.
+  const live = await c.env.DB.prepare("SELECT id FROM sync_pauses WHERE account_id=? AND started_at<=? AND ended_at>? ORDER BY id DESC LIMIT 1").bind(id, now, now).first<{ id: number }>();
+  if (live) await c.env.DB.prepare("UPDATE sync_pauses SET ended_at=? WHERE id=?").bind(now + AUTO_HOURS * 3600, live.id).run();
+  else await c.env.DB.prepare("INSERT INTO sync_pauses(account_id, started_at, ended_at, paused_by) VALUES (?,?,?,?)").bind(id, now, now + AUTO_HOURS * 3600, c.get("user")?.email ?? null).run();
+  return c.json({ ok: true, until: now + AUTO_HOURS * 3600 });
+});
+r.post("/:id{[0-9]+}/resume", async (c) => {
+  const id = Number(c.req.param("id"));
+  if (!mayPause(c, id)) return c.json({ error: "forbidden", message: "You can only resume your own tracking (admins can resume anyone)." }, 403);
+  const now = Math.floor(Date.now() / 1000);
+  // End the window now (it stays on record so games from the paused stretch that deadlock-api surfaces later are still skipped).
+  await c.env.DB.prepare("UPDATE sync_pauses SET ended_at=? WHERE account_id=? AND started_at<=? AND ended_at>?").bind(now, id, now, now).run();
+  return c.json({ ok: true });
 });
 
 /** Full 12-player match detail, fetched on demand and cached forever in D1. */

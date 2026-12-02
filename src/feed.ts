@@ -2,6 +2,7 @@ import type { DeadlockApi } from "./deadlock";
 import type { Env, MatchHistoryRow } from "./types";
 import { notifyMatches } from "./notify";
 import { getSetting, setSetting } from "./settings";
+import { pauseWindows, wasPaused } from "./pause";
 
 /**
  * Soul Scribe's own match feed.
@@ -28,10 +29,11 @@ async function pass(env: Env, api: DeadlockApi, accountIds: number[], since: num
     account_ids: accountIds.join(","), only_filtered_players: "true", include_info: "true", include_player_info: "true",
     match_mode: "ranked,unranked", min_unix_timestamp: since, max_unix_timestamp: until, order_by: "match_id", order_direction: "desc", limit, extra_player_columns: "stats.player_damage",
   }, 0);
-  const ids = new Set(accountIds);
+  const ids = new Set(accountIds), paused = await pauseWindows(env);
   const rows: MatchHistoryRow[] = [], damage = new Map<string, number>();
   for (const m of matches) for (const p of m.players ?? []) {
     if (!ids.has(p.account_id)) continue;
+    if (wasPaused(paused, p.account_id, unix(m.start_time), m.duration_s)) continue; // tracking was paused: never stored
     const series = p.stats_player_damage; // cumulative, so the last sample is the match total
     if (series?.length) damage.set(`${p.account_id}:${m.match_id}`, series[series.length - 1]);
     const team = teamNo(p.team), win = teamNo(m.winning_team);
