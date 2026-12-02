@@ -5,7 +5,8 @@ import { DeadlockApi } from "../deadlock";
 import { bigAvatar } from "../deadlock";
 import { ACHIEVEMENTS, achievementsFor } from "../achievements";
 import { getSetting } from "../settings";
-import { activePauses, AUTO_HOURS } from "../pause";
+import { activePauses, releaseHeld, pauseCrew, expirePauses, PAUSE_HOURS } from "../pause";
+import { refreshAchievements } from "../achievements";
 import { accountOf, authConfigured, isSuperAdmin, type Identity } from "../auth";
 
 const r = new Hono<{ Bindings: Env; Variables: { user?: Identity } }>();
@@ -28,7 +29,7 @@ r.get("/leaderboard", async (c) => {
             AVG(m.hero_damage)                      AS avg_damage,   -- NULL until a game with a full match record is stored
             COUNT(m.hero_damage)                    AS damage_games,
             MAX(m.start_time)                       AS last_played
-            ,(SELECT MAX(s.ended_at) FROM sync_pauses s WHERE s.account_id=p.account_id AND s.started_at<=unixepoch() AND s.ended_at>unixepoch()) AS paused_until
+            ,(SELECT MIN(s.started_at) FROM sync_pauses s WHERE s.account_id=p.account_id AND s.ended_at IS NULL AND s.started_at > unixepoch() - 21600) AS paused_since
        FROM players p
        LEFT JOIN player_matches m ON m.account_id=p.account_id AND m.start_time>=? AND ${std("m")}
       GROUP BY p.account_id
@@ -39,7 +40,9 @@ r.get("/leaderboard", async (c) => {
                (COALESCE(SUM(m.kills),0) + COALESCE(SUM(m.assists),0)) * 1.0 / MAX(COALESCE(SUM(m.deaths),0), 1) DESC,
                COUNT(m.match_id) DESC`
   ).bind(since).all();
-  return c.json({ days, players: results.map((p) => ({ ...p, avatar_url: bigAvatar(p.avatar_url as string | null) })) });
+  // Only the pause crew learns who is paused.
+  const crewView = inCrew(c);
+  return c.json({ days, players: results.map((p) => ({ ...p, paused_since: crewView ? p.paused_since : null, avatar_url: bigAvatar(p.avatar_url as string | null) })) });
 });
 
 /** Squad duos: two tracked friends on the same team in the same match. ?days= */
@@ -67,32 +70,32 @@ r.get("/", async (c) => {
   return c.json(results.map((p) => ({ ...p, avatar_url: bigAvatar(p.avatar_url) })));
 });
 
-/** Pause tracking: who is paused right now (and until when). */
-r.get("/pauses", async (c) => c.json({ auto_hours: AUTO_HOURS, pauses: await activePauses(c.env) }));
-/** You can pause or resume yourself; admins can do it for anyone. */
-function mayPause(c: { env: Env; get: (k: "user") => Identity | undefined; req: { header: (n: string) => string | undefined } }, id: number) {
-  if (!authConfigured(c.env)) return true;
-  const me = accountOf(c);
-  return me === id || c.get("user")?.role === "admin" || isSuperAdmin(c.env, me);
-}
+/** Pause tracking is only for the crew in PAUSE_ACCOUNT_IDS: they can pause or resume any of the crew; nobody else sees it at all. */
+type Ctx = { env: Env; get: (k: "user") => Identity | undefined; req: { header: (n: string) => string | undefined } };
+const inCrew = (c: Ctx) => { const me = accountOf(c); return !authConfigured(c.env) || (me != null && pauseCrew(c.env).has(me)); };
+function mayPause(c: Ctx, id: number) { return inCrew(c) && pauseCrew(c.env).has(id); }
+r.get("/pauses", async (c) => {
+  if (!inCrew(c)) return c.json({ allowed: false, crew: [], pauses: [] });
+  const crew = pauseCrew(c.env);
+  return c.json({ allowed: true, hours: PAUSE_HOURS, crew: [...crew], pauses: (await activePauses(c.env)).filter((p) => crew.has(p.account_id)) });
+});
 r.post("/:id{[0-9]+}/pause", async (c) => {
   const id = Number(c.req.param("id"));
-  if (!mayPause(c, id)) return c.json({ error: "forbidden", message: "You can only pause your own tracking (admins can pause anyone)." }, 403);
+  if (!mayPause(c, id)) return c.json({ error: "forbidden", message: "Pause tracking isn't available for this account." }, 403);
   if (!(await c.env.DB.prepare("SELECT 1 FROM players WHERE account_id=?").bind(id).first())) return c.json({ error: "not tracked" }, 404);
-  const now = Math.floor(Date.now() / 1000);
-  // Already paused: pressing again just restarts the auto-resume clock.
-  const live = await c.env.DB.prepare("SELECT id FROM sync_pauses WHERE account_id=? AND started_at<=? AND ended_at>? ORDER BY id DESC LIMIT 1").bind(id, now, now).first<{ id: number }>();
-  if (live) await c.env.DB.prepare("UPDATE sync_pauses SET ended_at=? WHERE id=?").bind(now + AUTO_HOURS * 3600, live.id).run();
-  else await c.env.DB.prepare("INSERT INTO sync_pauses(account_id, started_at, ended_at, paused_by) VALUES (?,?,?,?)").bind(id, now, now + AUTO_HOURS * 3600, c.get("user")?.email ?? null).run();
-  return c.json({ ok: true, until: now + AUTO_HOURS * 3600 });
+  await expirePauses(c.env);
+  if (!(await c.env.DB.prepare("SELECT 1 FROM sync_pauses WHERE account_id=? AND ended_at IS NULL").bind(id).first()))
+    await c.env.DB.prepare("INSERT INTO sync_pauses(account_id, started_at, paused_by) VALUES (?,unixepoch(),?)").bind(id, c.get("user")?.email ?? null).run();
+  return c.json({ ok: true });
 });
+/** Resume: end the pause and release every held game straight away, then recount achievements in the background. */
 r.post("/:id{[0-9]+}/resume", async (c) => {
   const id = Number(c.req.param("id"));
-  if (!mayPause(c, id)) return c.json({ error: "forbidden", message: "You can only resume your own tracking (admins can resume anyone)." }, 403);
-  const now = Math.floor(Date.now() / 1000);
-  // End the window now (it stays on record so games from the paused stretch that deadlock-api surfaces later are still skipped).
-  await c.env.DB.prepare("UPDATE sync_pauses SET ended_at=? WHERE account_id=? AND started_at<=? AND ended_at>?").bind(now, id, now, now).run();
-  return c.json({ ok: true });
+  if (!mayPause(c, id)) return c.json({ error: "forbidden", message: "Pause tracking isn't available for this account." }, 403);
+  await c.env.DB.prepare("UPDATE sync_pauses SET ended_at=unixepoch() WHERE account_id=? AND ended_at IS NULL").bind(id).run();
+  const released = await releaseHeld(c.env);
+  if (released) c.executionCtx.waitUntil(refreshAchievements(c.env, true).catch((e) => console.error("achievements after resume", e)));
+  return c.json({ ok: true, released });
 });
 
 /** Full 12-player match detail, fetched on demand and cached forever in D1. */

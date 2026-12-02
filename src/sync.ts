@@ -5,7 +5,7 @@ import { getSetting, setSetting } from "./settings";
 import { feedSync } from "./feed";
 import { refreshAchievements, ACH_VERSION } from "./achievements";
 import { patchWatch } from "./patches";
-import { pauseWindows, wasPaused } from "./pause";
+import { activePauseMap, isHeld, holdRows, releaseHeld } from "./pause";
 
 /**
  * Pull each tracked friend's match history + MMR into D1.
@@ -27,6 +27,9 @@ export async function syncAll(env: Env): Promise<{ players: number; newMatches: 
       errors.push(`${p.account_id}: ${(e as Error).message}`);
     }
   }
+
+  // Release games held during pauses that have since been resumed (Resume does this too; this catches anything left).
+  try { newMatches += await releaseHeld(env); } catch (e) { errors.push(`Release held: ${(e as Error).message}`); }
 
   // Our own feed: one request for every match any squad member played that deadlock-api has a full record of.
   let feedFound = 0;
@@ -63,23 +66,24 @@ export async function syncPlayer(env: Env, api: DeadlockApi, accountId: number):
   const history = await api.matchHistory(accountId);
   const { results: known } = await env.DB.prepare("SELECT match_id FROM player_matches WHERE account_id=?").bind(accountId).all<{ match_id: number }>();
   const seen = new Set(known.map((k) => k.match_id));
-  // Games played while this player had tracking paused are never stored.
-  const paused = await pauseWindows(env);
-  const fresh = history.filter((m) => !seen.has(m.match_id) && !wasPaused(paused, accountId, m.start_time, m.match_duration_s));
+  // Games played while this player has tracking paused are held back (released on Resume).
+  const paused = await activePauseMap(env);
+  const unseen = history.filter((m) => !seen.has(m.match_id));
+  const fresh = unseen.filter((m) => !isHeld(paused, accountId, m.start_time, m.match_duration_s));
 
   const stmt = env.DB.prepare(
     `INSERT OR IGNORE INTO player_matches
      (account_id, match_id, hero_id, start_time, duration_s, won, team, kills, deaths, assists, net_worth, last_hits, denies, hero_level, match_mode, game_mode, raw, source)
      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'history')`
   );
-  const batch = fresh.map((m: MatchHistoryRow) =>
-    stmt.bind(
-      accountId, m.match_id, m.hero_id, m.start_time, m.match_duration_s,
-      m.player_match_outcome === 1 ? 1 : m.player_match_outcome === 2 ? 0 : m.match_result === m.player_team ? 1 : 0, m.player_team,
-      m.player_kills, m.player_deaths, m.player_assists, m.net_worth, m.last_hits, m.denies,
-      m.hero_level, m.match_mode, m.game_mode, JSON.stringify(m)
-    )
-  );
+  const vals = (m: MatchHistoryRow): unknown[] => [
+    accountId, m.match_id, m.hero_id, m.start_time, m.match_duration_s,
+    m.player_match_outcome === 1 ? 1 : m.player_match_outcome === 2 ? 0 : m.match_result === m.player_team ? 1 : 0, m.player_team,
+    m.player_kills, m.player_deaths, m.player_assists, m.net_worth, m.last_hits, m.denies,
+    m.hero_level, m.match_mode, m.game_mode, JSON.stringify(m),
+  ];
+  const batch = fresh.map((m: MatchHistoryRow) => stmt.bind(...vals(m)));
+  if (fresh.length < unseen.length) await holdRows(env, unseen.filter((m) => !fresh.includes(m)).map((m) => ({ account_id: accountId, match_id: m.match_id, start_time: m.start_time, source: "history" as const, vals: vals(m) })));
   // Valve's after-match rank can land upstream after we first stored a ranked match; patch it into raw so rank history fills in.
   const weekAgo = Date.now() / 1000 - 7 * 86400;
   const patch = env.DB.prepare("UPDATE player_matches SET raw=json_set(raw, '$.ranked_display_badge', ?, '$.ranked_delta', ?) WHERE account_id=? AND match_id=? AND json_extract(raw, '$.ranked_display_badge') IS NULL");

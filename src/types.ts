@@ -16,6 +16,7 @@ export type Env = {
   INVITE_FROM?: string;
   SUPER_ADMIN_EMAIL: string;
   SUPER_ADMIN_ACCOUNT_ID?: string;
+  PAUSE_ACCOUNT_IDS?: string;    // comma-separated Steam account ids who can see and use Pause tracking
 };
 
 // Shape of one row from GET /v1/players/{account_id}/match-history.

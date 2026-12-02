@@ -33,7 +33,9 @@
     "ACCESS_AUD": "",
     "SUPER_ADMIN_EMAIL": "andrewtkeezer@gmail.com",
     // Steam account_id of the super admin (works in open mode and under Access).
-    "SUPER_ADMIN_ACCOUNT_ID": "894896"
+    "SUPER_ADMIN_ACCOUNT_ID": "894896",
+    // Pause tracking is visible to and usable by these Steam accounts only: Andrew, Corey (The B3dIntruder), Ian (ScrotoBagchin)
+    "PAUSE_ACCOUNT_IDS": "894896,68879415,36324405"
   },
 
   "observability": { "enabled": true }
