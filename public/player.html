@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><script>try{if(!sessionStorage.getItem("ss.booted")&&!matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("booting")}catch(e){}</script><meta name="viewport" content="width=device-width,initial-scale=1"><title>Player · Soul Scribe</title><link rel="icon" type="image/png" href="/img/favicon.png"><link rel="stylesheet" href="/css/app.css"><script src="/js/vt.js"></script><link rel="modulepreload" href="/js/app.js"><link rel="modulepreload" href="/js/game.js"><link rel="modulepreload" href="/js/profile.js">
 <style>
-.phead{display:flex;gap:20px;align-items:center;flex-wrap:wrap}.phead .avw{position:relative;width:92px;height:92px;flex:none}.phead .avw::before{content:"";position:absolute;inset:-3px;border-radius:16px;background:conic-gradient(from var(--a,0deg),var(--accent),var(--soul),var(--sapph),var(--ink),var(--accent));animation:ring 6s linear infinite;filter:blur(.3px)}.phead .avw::after{content:"";position:absolute;inset:-9px;border-radius:20px;background:conic-gradient(from var(--a,0deg),var(--accent),transparent 30%,var(--soul) 50%,transparent 70%,var(--accent));opacity:.35;filter:blur(10px);animation:ring 6s linear infinite}@property --a{syntax:"<angle>";inherits:false;initial-value:0deg}@keyframes ring{to{--a:360deg}}.phead .av{position:relative;z-index:1;width:92px;height:92px;border-radius:13px;border:2px solid #0a0b0f;display:block;object-fit:cover}.phead h1{margin:0}
+.phead{display:flex;gap:20px;align-items:center;flex-wrap:wrap}.phead .avw{position:relative;width:92px;height:92px;flex:none}.phead .avw::before{content:"";position:absolute;inset:-3px;border-radius:16px;background:conic-gradient(from var(--a,0deg),var(--accent),var(--soul),var(--sapph),var(--ink),var(--accent));animation:ring 6s linear infinite;filter:blur(.3px)}.phead .avw::after{content:"";position:absolute;inset:-9px;border-radius:20px;background:conic-gradient(from var(--a,0deg),var(--accent),transparent 30%,var(--soul) 50%,transparent 70%,var(--accent));opacity:.35;filter:blur(10px);animation:ring 6s linear infinite}@property --a{syntax:"<angle>";inherits:false;initial-value:0deg}@keyframes ring{to{--a:360deg}}.phead .av{position:relative;z-index:1;width:92px;height:92px;border-radius:13px;border:2px solid #0b0b0b;display:block;object-fit:cover}.phead h1{margin:0}
 .phead .rank{display:flex;align-items:center;gap:10px}.phead .rank b{font-family:var(--fh);font-size:22px;display:block}.phead .rank span{color:var(--muted);font-size:12px;text-transform:uppercase}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:16px 0}.tile{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px}.tile b{font-family:var(--fh);font-size:24px;display:block}.tile span{color:var(--muted);font-size:12px;text-transform:uppercase}
 .recs{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}.rec{display:flex;gap:10px;align-items:center;background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:10px;padding:10px 12px}.rec img{width:34px;height:34px;border-radius:7px}.rec b{font:600 20px/1 var(--fh);display:block;color:var(--cream)}.rec span{display:block;color:var(--muted);font:600 9px/1 var(--fh);letter-spacing:.16em;text-transform:uppercase;margin-top:4px}.rec small{display:block;color:var(--dim);font-size:11px;margin-top:3px}.rec a{color:inherit}
@@ -34,6 +34,15 @@
 @media(max-width:720px){.rr-r{grid-template-columns:32px minmax(0,1fr) 58px;row-gap:6px}.rr-r .bar{grid-column:1/-1;grid-row:2}.rr-r .stt{grid-column:1/-1;grid-row:3;text-align:left}.rr-slot{width:44px;height:44px}.rr-slot img,.rr-slot .hicon{width:34px;height:34px}}
 @media(prefers-reduced-motion:reduce){.rr-slot.on{animation:none}.rr-r .bar i{transition:none}}
 @media(min-width:620px){#tiles{grid-template-columns:repeat(4,1fr)}}@media(max-width:1420px){.matches .c-lh,.matches .c-lvl{display:none}}@media(max-width:1420px){.matches table{display:block;overflow-x:auto;white-space:nowrap;scrollbar-width:thin}}.matches td.dmgc{min-width:86px}.matches td.dmgc .bar{height:4px;margin-top:3px;min-width:60px}
+/* fights tab */
+.fights.ld{opacity:.55;transition:opacity .2s}.ftiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}@media(max-width:860px){.ftiles{grid-template-columns:1fr 1fr}}
+.ftile{display:flex;flex-direction:column;gap:5px;padding:12px 14px;border:1px solid var(--line2);border-radius:10px;background:rgba(247,233,213,.03)}.ftile span{font:700 9.5px/1.2 var(--fh);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}.ftile b{font:600 24px/1 var(--fh);font-variant-numeric:tabular-nums}.ftile small{color:var(--muted);font-size:11.5px}
+.fgrid{display:grid;grid-template-columns:1.15fr 1fr;gap:18px 26px}@media(max-width:960px){.fgrid{grid-template-columns:1fr}}.fgrid h4{margin:4px 0 10px;font:700 11px/1 var(--fh);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+.fmix{display:flex;height:26px;border-radius:6px;overflow:hidden;gap:2px}.fmix i{display:flex;align-items:center;justify-content:center;min-width:3px;font:700 10px/1 var(--fh);letter-spacing:.06em;color:#0b0f10;font-style:normal;white-space:nowrap;overflow:hidden}.fmix.sq{height:8px;flex:1;opacity:.7}.fmix.sq i{font-size:0}
+.fmixl{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:11px;color:var(--dim)}.fmixl span:first-child{display:none}.fkey{display:flex;gap:14px;margin:8px 0 18px;font-size:11.5px;color:var(--muted)}.fkey i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.fhl,.fsrc{display:flex;flex-direction:column;gap:7px}.fhr,.fsr{display:grid;grid-template-columns:30px minmax(90px,150px) 1fr 52px;align-items:center;gap:10px}.fsr img,.fsi{width:30px;height:30px;border-radius:6px;object-fit:cover;background:#151b1c}.fsi{display:grid;place-items:center;color:var(--accent);font-size:15px}.fsi.ability{color:var(--lane-b)}
+.fhn,.fsn{min-width:0}.fhn b,.fsn b{display:block;font:600 13.5px/1.2 var(--fh);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fhn small,.fsn small{color:var(--dim);font-size:11px}.fsn small{text-transform:capitalize}.fsi{color:var(--ink)}
+.fhb{height:7px;border-radius:4px;background:rgba(247,233,213,.06);overflow:hidden}.fhb i{display:block;height:100%;background:var(--loss);border-radius:4px}.fside+.fside .fhb i{background:var(--win)}.fhv{font:600 14px var(--fh);font-variant-numeric:tabular-nums;text-align:right}.fside+.fside{margin-top:18px}
 </style></head>
 <body><main>
 <div id="crumb"></div>
@@ -61,6 +70,9 @@
 <div class="card" id="curveCard"><h2 style="margin-top:0">How your games unfold <span class="muted csub"></span></h2><div class="curve">Loading…</div></div>
 <div class="card" id="laneCard"><h2 style="margin-top:0">Lane report <span class="muted lsub" style="font:400 13px var(--fb);letter-spacing:0;text-transform:none"></span></h2><div class="lctl" style="margin:0 0 12px"></div><div class="lanes">Loading…</div></div>
 </section>
+<section class="ppanel" data-tab="fights" data-label="Fights" role="tabpanel" aria-label="Fights">
+<div class="card" id="fightCard"><h2 style="margin-top:0">Fights <span class="muted fsub" style="font:400 13px var(--fb);letter-spacing:0;text-transform:none"></span></h2><div class="fctl" style="margin:0 0 14px"></div><div class="fights">Loading…</div></div>
+</section>
 <section class="ppanel" data-tab="achievements" data-label="Achievements" role="tabpanel" aria-label="Achievements">
 <div class="card" id="achCard"><h2 style="margin-top:0" id="achievements">Achievements <span class="muted achcount"></span></h2><div class="ach">Loading…</div></div>
 </section>
@@ -72,7 +84,7 @@
 <script type="module">
 import { fitText, api, h, $, pct, ago, dur, fmt, heroes, rankBadge, heroIcon, items, itemImg, shell, showError, kda, ratio, kdOf, kdaOf, KD, KDA, me as whoAmI, term, crumb, rowLink, segmented } from "/js/app.js";
 $("#mmrHead")?.replaceWith(term("MMR"));
-import { mountAchievements, mountTrends, mountBench, mountCurve, mountLanes } from "/js/profile.js";
+import { mountAchievements, mountTrends, mountBench, mountCurve, mountLanes, mountFights } from "/js/profile.js";
 import { achievementToast } from "/js/game.js";
 shell("/");
 $("#crumb").append(crumb("Leaderboard", "/"));
@@ -82,7 +94,7 @@ const BRAWL = qs.get("mode") === "brawl";
 try {
   const [d, hs, assets, me] = await Promise.all([api(`/players/${id}${BRAWL ? "?mode=brawl" : ""}`), heroes(), api("/assets"), whoAmI().catch(() => null)]);
   const p = d.player; document.title = `${p.name}${BRAWL ? " · Street Brawl" : ""} · Soul Scribe`;
-  if (!BRAWL) { mountAchievements($("#achCard"), id, me?.account_id === p.account_id); mountTrends($("#trendCard"), id, hs); mountBench($("#benchCard"), id, hs); mountCurve($("#curveCard"), id, hs); mountLanes($("#laneCard"), id, hs); }
+  if (!BRAWL) { mountAchievements($("#achCard"), id, me?.account_id === p.account_id); mountTrends($("#trendCard"), id, hs); mountBench($("#benchCard"), id, hs); mountCurve($("#curveCard"), id, hs); mountLanes($("#laneCard"), id, hs); mountFights($("#fightCard"), id, hs); }
   if (d.brawl_games > 0 || BRAWL) { const go = (v) => { const u = new URLSearchParams(location.search); v === "brawl" ? u.set("mode", "brawl") : u.delete("mode"); location.href = `${location.pathname}?${u}`; };
     $("#modebar").replaceChildren(segmented([["standard", "Standard"], ["brawl", `Street Brawl (${d.brawl_games})`]], BRAWL ? "brawl" : "standard", go, "Game mode"), h("span", { class: "note" }, BRAWL ? "Street Brawl games only." : "Street Brawl games are kept separate and never count in these numbers.")); }
   const tier = p.mmr_rank ? Math.floor(p.mmr_rank / 10) : 0; const rinfo = p.mmr_rank ? assets.ranks.find((r) => r.tier === tier) : null;
@@ -151,10 +163,10 @@ try {
   const cvM = $("#mmr"), kM = Math.max(1, ((cvM.clientWidth || 900) * (window.devicePixelRatio || 1)) / 900), fsM = Math.max(1, 900 / (cvM.clientWidth || 900)); cvM.width = Math.round(900 * kM); cvM.height = Math.round(260 * kM);
   const c = cvM.getContext("2d"), pts = d.mmr.filter((x) => x.score != null); c.scale(kM, kM);
   if (pts.length > 1) { const xs = pts.map((x) => x.ts), ys = pts.map((x) => x.score), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys) - 5, y1 = Math.max(...ys) + 5;
-    c.strokeStyle = "#262a38"; c.lineWidth = 1; for (let i = 0; i <= 4; i++) { const y = 20 + i * 55; c.beginPath(); c.moveTo(40, y); c.lineTo(890, y); c.stroke(); c.fillStyle = "#8f93a3"; c.font = `${Math.round(11 * fsM)}px Jost,sans-serif`; c.fillText(Math.round(y1 - (y1 - y0) * i / 4), 2, y + 4); }
+    c.strokeStyle = "#2c2e31"; c.lineWidth = 1; for (let i = 0; i <= 4; i++) { const y = 20 + i * 55; c.beginPath(); c.moveTo(40, y); c.lineTo(890, y); c.stroke(); c.fillStyle = "rgba(247,233,213,.5)"; c.font = `${Math.round(11 * fsM)}px Jost,sans-serif`; c.fillText(Math.round(y1 - (y1 - y0) * i / 4), 2, y + 4); }
     c.strokeStyle = "#e4b94f"; c.lineWidth = 2.5; c.beginPath(); pts.forEach((pt, i) => { const x = 40 + (pt.ts - x0) / (x1 - x0 || 1) * 850, y = 240 - (pt.score - y0) / (y1 - y0) * 220; i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke();
     // date ticks along the bottom
-    c.fillStyle = "#8f93a3"; c.font = `${Math.round(11 * fsM)}px Jost,sans-serif`; c.textAlign = "center"; const span = x1 - x0 || 1, nT = Math.min(cvM.clientWidth < 520 ? 3 : 6, Math.max(2, Math.round(span / 86400))); for (let i = 0; i <= nT; i++) { const ts = x0 + span * i / nT; c.fillText(new Date(ts * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" }), 40 + 850 * i / nT, 256); }
+    c.fillStyle = "rgba(247,233,213,.5)"; c.font = `${Math.round(11 * fsM)}px Jost,sans-serif`; c.textAlign = "center"; const span = x1 - x0 || 1, nT = Math.min(cvM.clientWidth < 520 ? 3 : 6, Math.max(2, Math.round(span / 86400))); for (let i = 0; i <= nT; i++) { const ts = x0 + span * i / nT; c.fillText(new Date(ts * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" }), 40 + 850 * i / nT, 256); }
     const lastPt = pts[pts.length - 1], firstPt = pts[0]; const dlt = lastPt.score - firstPt.score;
     $("#mmrnote").replaceChildren(`${pts.length} snapshots since ${new Date(x0 * 1000).toLocaleDateString()} · `, h("b", { class: dlt >= 0 ? "win" : "loss" }, `${dlt >= 0 ? "+" : ""}${Math.round(dlt)}`), " over the period"); }
   else $("#mmrnote").textContent = !d.ranked_games ? "No Ranked games yet. This chart only tracks Ranked matches. Placement matches open once three of your heroes have 35 hero points each (2 for a win, 1 for a loss)." : pts.length === 1 ? "One ranked result so far. The line appears after your next Ranked game." : `${d.ranked_games} Ranked game${d.ranked_games === 1 ? "" : "s"} found, waiting on Valve's rank result. Check back after the next sync.`;
@@ -164,7 +176,7 @@ try {
 <script type="module">
 // Profile sections as tabs: a sliding switch on top, panels slide sideways, the frame eases to each panel's height.
 import { segmented } from "/js/app.js";
-if (new URLSearchParams(location.search).get("mode") === "brawl") document.querySelectorAll('.ppanel[data-tab="progress"],.ppanel[data-tab="gameflow"],.ppanel[data-tab="achievements"]').forEach((el) => el.remove());
+if (new URLSearchParams(location.search).get("mode") === "brawl") document.querySelectorAll('.ppanel[data-tab="progress"],.ppanel[data-tab="gameflow"],.ppanel[data-tab="fights"],.ppanel[data-tab="achievements"]').forEach((el) => el.remove());
 const view = document.getElementById("pview"), track = document.getElementById("ptrack"), panels = [...track.children];
 const keys = panels.map((p) => p.dataset.tab), alias = { achievements: "achievements", records: "overview", heroes: "overview" };
 const RM = matchMedia("(prefers-reduced-motion: reduce)").matches;

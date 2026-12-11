@@ -6,6 +6,7 @@ import { feedSync } from "./feed";
 import { refreshAchievements, ACH_VERSION } from "./achievements";
 import { patchWatch } from "./patches";
 import { activePauseMap, isHeld, holdRows, releaseHeld } from "./pause";
+import { fightSync } from "./fights";
 
 /**
  * Pull each tracked friend's match history + MMR into D1.
@@ -35,6 +36,9 @@ export async function syncAll(env: Env): Promise<{ players: number; newMatches: 
   let feedFound = 0;
   try { feedFound = (await feedSync(env, api, players.map((p) => p.account_id))).found; newMatches += feedFound; }
   catch (e) { errors.push(`Feed: ${(e as Error).message}`); }
+  // Fights (damage matrix): a few games per run, newest first; never blocks the rest of the sync.
+  let fights: { filled: number; none: number } | undefined;
+  try { fights = await fightSync(env, api); } catch (e) { errors.push(`Fights: ${(e as Error).message}`); }
   // Achievements are derived from stored games, so new games (or a new rule set) mean a recount; old games backfill.
   try { if (newMatches > 0 || (await getSetting<number>(env, "ach_version")) !== ACH_VERSION) await refreshAchievements(env, newMatches > 0); }
   catch (e) { errors.push(`Achievements: ${(e as Error).message}`); }
@@ -58,7 +62,7 @@ export async function syncAll(env: Env): Promise<{ players: number; newMatches: 
     }
   }
   // Remember how the last run went so Admin can show it (one small write per sync).
-  await setSetting(env, "last_sync", { at: Math.floor(Date.now() / 1000), players: players.length, newMatches, feedFound, errors }).catch(() => {});
+  await setSetting(env, "last_sync", { at: Math.floor(Date.now() / 1000), players: players.length, newMatches, feedFound, fights, errors }).catch(() => {});
   return { players: players.length, newMatches, errors };
 }
 

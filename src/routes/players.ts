@@ -7,6 +7,7 @@ import { ACHIEVEMENTS, achievementsFor } from "../achievements";
 import { getSetting } from "../settings";
 import { activePauses, releaseHeld, pauseCrew, expirePauses, PAUSE_HOURS } from "../pause";
 import { refreshAchievements } from "../achievements";
+import type { Fight } from "../fights";
 import { accountOf, authConfigured, isSuperAdmin, type Identity } from "../auth";
 
 const r = new Hono<{ Bindings: Env; Variables: { user?: Identity } }>();
@@ -101,8 +102,14 @@ r.post("/:id{[0-9]+}/resume", async (c) => {
 /** Full 12-player match detail, fetched on demand and cached forever in D1. */
 r.get("/match/:matchId", async (c) => {
   const matchId = Number(c.req.param("matchId"));
-  const cached = await c.env.DB.prepare("SELECT json FROM match_meta WHERE match_id=?").bind(matchId).first<{ json: string }>();
-  if (cached) return c.json(JSON.parse(cached.json));
+  const cached = await c.env.DB.prepare("SELECT json, fetched_at FROM match_meta WHERE match_id=?").bind(matchId).first<{ json: string; fetched_at: number }>();
+  // Copies cached before deadlock-api had the damage breakdown get one fresh try (at most hourly) so "Who hit whom" fills in.
+  const stale = cached && !cached.json.includes('"damage_dealers"') && Date.now() / 1000 - cached.fetched_at > 3600;
+  if (cached && !stale) return c.json(JSON.parse(cached.json));
+  if (stale) { const meta = await new DeadlockApi(c.env).matchMetadata(matchId).catch(() => null);
+    if (!meta) return c.json(JSON.parse(cached!.json));
+    await c.env.DB.prepare("UPDATE match_meta SET fetched_at=?, json=? WHERE match_id=?").bind(Math.floor(Date.now() / 1000), JSON.stringify(meta), matchId).run();
+    return c.json(meta); }
   const meta = await new DeadlockApi(c.env).matchMetadata(matchId);
   await c.env.DB.prepare("INSERT OR REPLACE INTO match_meta(match_id, fetched_at, json) VALUES (?,?,?)")
     .bind(matchId, Math.floor(Date.now() / 1000), JSON.stringify(meta)).run();
@@ -135,6 +142,49 @@ r.get("/coverage", async (c) => {
   const ingest = await Promise.all(results.map((p) => api.ingestStatus(p.account_id).catch(() => null)));
   const [feed, sync] = await Promise.all([getSetting(c.env, "feed_last"), getSetting(c.env, "last_sync")]);
   return c.json({ players: results.map((p, i) => ({ ...p, g7: p.g7 ?? 0, g30: p.g30 ?? 0, feed30: p.feed30 ?? 0, ingest: ingest[i] })), feed, sync });
+});
+
+/** Fights: who you hit, who hits you, with what, healing and crowd control, from the damage matrix (src/fights.ts). ?days=30 */
+r.get("/:id{[0-9]+}/fights", async (c) => {
+  const id = Number(c.req.param("id")), days = Math.min(365, Math.max(7, Number(c.req.query("days")) || 30));
+  const since = Math.floor(Date.now() / 1000) - days * 86400, NONE = `'{"none":1}'`;
+  const [{ results: rows }, pend, squad] = await Promise.all([
+    c.env.DB.prepare(`SELECT fight FROM player_matches WHERE account_id=? AND start_time>? AND fight IS NOT NULL AND fight<>${NONE} AND ${std()}`).bind(id, since).all<{ fight: string }>(),
+    c.env.DB.prepare(`SELECT COUNT(*) n FROM player_matches WHERE account_id=? AND start_time>? AND fight IS NULL AND ${std()}`).bind(id, since).first<{ n: number }>(),
+    // Squad per-game averages, done in SQL so no big JSON is parsed here.
+    c.env.DB.prepare(`SELECT COUNT(*) games, AVG(json_extract(fight,'$.taken')) taken, AVG(json_extract(fight,'$.heal_team')) heal_team, AVG(json_extract(fight,'$.heal_self')) heal_self, AVG(json_extract(fight,'$.cc')) cc,
+        AVG(json_extract(fight,'$.cc_taken')) cc_taken, AVG(json_extract(fight,'$.taken_npc')) taken_npc,
+        SUM(json_extract(fight,'$.gun')) gun, SUM(json_extract(fight,'$.ability')) ability, SUM(json_extract(fight,'$.melee')) melee, SUM(json_extract(fight,'$.misc')) misc
+       FROM player_matches WHERE start_time>? AND fight IS NOT NULL AND fight<>${NONE} AND ${std()}`).bind(since).first(),
+  ]);
+  const fs = rows.map((r) => JSON.parse(r.fight) as Fight), n = fs.length;
+  if (!n) return c.json({ days, games: 0, pending: pend?.n ?? 0, squad });
+  const sum = (k: keyof Fight) => fs.reduce((t, f) => t + ((f[k] as number) || 0), 0);
+  const avg = (k: keyof Fight) => sum(k) / n;
+  // Enemy heroes: average per game they were on the other team (a hero is "faced" in a game where either of you hit the other).
+  const per = (key: "from" | "dealt") => { const tot = new Map<number, number>(), seen = new Map<number, number>();
+    for (const f of fs) { const faced = new Set([...Object.keys(f.from), ...Object.keys(f.dealt)].map(Number)); for (const hid of faced) { seen.set(hid, (seen.get(hid) || 0) + 1); tot.set(hid, (tot.get(hid) || 0) + (f[key][hid] || 0)); } }
+    return [...tot].map(([hero_id, t]) => ({ hero_id, avg: Math.round(t / seen.get(hero_id)!), games: seen.get(hero_id)! })).filter((x) => x.games >= Math.min(3, Math.ceil(n / 4))).sort((a, b) => b.avg - a.avg).slice(0, 5); };
+  // Where the damage comes from: abilities, items and guns by name.
+  const srcTot = new Map<string, number>(); for (const f of fs) for (const [k, v] of Object.entries(f.src)) srcTot.set(k, (srcTot.get(k) || 0) + v);
+  const dmgAll = sum("gun") + sum("ability") + sum("melee") + sum("misc");
+  const api = new DeadlockApi(c.env);
+  const items = await api.items().catch(() => []), itemBy = new Map(items.map((i) => [i.class_name, i]));
+  const top = [...srcTot].sort((a, b) => b[1] - a[1]).slice(0, 8);
+  // Ability names: one small cached asset request each (same path the hero page uses), only for the few shown.
+  type One = { name?: string; image_webp?: string; image?: string };
+  const abil = new Map(await Promise.all(top.filter(([cls]) => !itemBy.has(cls) && !/^citadel_weapon_/.test(cls)).map(async ([cls]) =>
+    [cls, await api.asset<One>(`/v1/assets/items/${cls}`, undefined, 86400).catch(() => null)] as const)));
+  const sources = top.map(([cls, total]) => {
+    const it = itemBy.get(cls), a = abil.get(cls);
+    const kind = it ? "item" : /^citadel_weapon_/.test(cls) ? "gun" : "ability";
+    const name = it?.name ?? (kind === "gun" ? "Gun" : a?.name ?? cls.replace(/^(citadel_)?(ability_|upgrade_)/, "").replace(/_/g, " "));
+    return { cls, kind, name, image: it?.image ?? (kind === "gun" ? null : a?.image_webp ?? a?.image ?? null), per_game: Math.round(total / n), share: dmgAll ? total / dmgAll : 0 };
+  });
+  return c.json({ days, games: n, pending: pend?.n ?? 0,
+    mix: { gun: sum("gun"), ability: sum("ability"), melee: sum("melee"), misc: sum("misc") },
+    per_game: { dealt: Math.round(dmgAll / n), taken: Math.round(avg("taken")), taken_npc: Math.round(avg("taken_npc")), heal_self: Math.round(avg("heal_self")), heal_team: Math.round(avg("heal_team")), cc: Math.round(avg("cc")), cc_taken: Math.round(avg("cc_taken")) },
+    hurts_you: per("from"), you_hurt: per("dealt"), sources, squad });
 });
 
 /** Every stored game in a window, oldest first, for the trend charts (rolling averages are drawn client-side). */

@@ -225,3 +225,51 @@ export async function mountLanes(card, id, hs) {
   }
   load();
 }
+
+/* ---------------- fights (damage matrix) ---------------- */
+// Who you hit, who hits you, with what; healing and crowd control. Data: /api/players/:id/fights (src/fights.ts).
+const KINDS = [["gun", "Gun", "var(--ink)"], ["ability", "Abilities", "var(--lane-b)"], ["melee", "Melee", "var(--lane-y)"], ["misc", "Other", "var(--dim)"]];
+export async function mountFights(card, id, hs) {
+  const box = card.querySelector(".fights"), sub = card.querySelector(".fsub"), ctl = card.querySelector(".fctl");
+  let days = store.get("ss.fights.days") || 30;
+  ctl.replaceChildren(segmented([[30, "30 days"], [90, "90 days"]], days, (v) => { days = +v; store.set("ss.fights.days", days); load(); }, "Fights window"));
+  const hero = (hid) => hs.find((x) => x.id === hid);
+  const k = (v) => (v >= 10000 ? `${(v / 1000).toFixed(1)}k` : Math.round(v).toLocaleString());
+  const vs = (mine, squad, higherIsGood = true) => { if (squad == null || !squad) return h("small", {}, "");
+    const d = (mine - squad) / squad, good = higherIsGood ? d >= 0 : d <= 0;
+    return h("small", {}, `squad ${k(squad)} · `, h("span", { class: Math.abs(d) < 0.06 ? "muted" : good ? "win" : "loss" }, `${d >= 0 ? "+" : "−"}${Math.abs(d * 100).toFixed(0)}%`)); };
+  const mixBar = (mix, cls) => { const tot = KINDS.reduce((t, [kk]) => t + (mix?.[kk] || 0), 0) || 1;
+    return h("div", { class: "fmix " + cls }, ...KINDS.filter(([kk]) => (mix?.[kk] || 0) / tot > 0.005).map(([kk, l, col]) => h("i", { style: `flex:${mix[kk]};background:${col}`, title: `${l}: ${pct(mix[kk] / tot)}` }, mix[kk] / tot > 0.09 ? `${l} ${Math.round(mix[kk] / tot * 100)}%` : ""))); };
+  const heroList = (rows, verb) => { const mx = Math.max(1, ...rows.map((r) => r.avg));
+    return rows.length ? h("div", { class: "fhl" }, ...rows.map((r) => h("div", { class: "fhr" }, heroIcon(hero(r.hero_id), 30), h("div", { class: "fhn" }, h("b", {}, hero(r.hero_id)?.name ?? `#${r.hero_id}`), h("small", {}, `${r.games} game${r.games === 1 ? "" : "s"} against`)),
+      h("div", { class: "fhb" }, h("i", { style: `width:${r.avg / mx * 100}%` })), h("span", { class: "fhv", title: `${verb} per game against this hero` }, k(r.avg)))))
+      : h("p", { class: "muted", style: "margin:0;font-size:13px" }, "Needs a few more games against the same heroes."); };
+  async function load() {
+    box.classList.add("ld");
+    try {
+      const d = await api(`/players/${id}/fights?days=${days}`); box.classList.remove("ld");
+      const pend = d.pending ? h("p", { class: "fine" }, `${d.pending} game${d.pending === 1 ? " is" : "s are"} still being read in (a few every 10 minutes).`) : "";
+      if (!d.games) { sub.textContent = ""; return box.replaceChildren(h("div", { class: "empty-note" }, h("b", {}, "No fight data yet"), h("p", { class: "muted" }, d.pending ? "Your games are queued; the breakdown fills in a few games every 10 minutes." : "This needs games with a full match record (uploaded by someone in the match).")), pend); }
+      sub.textContent = `· ${d.games} game${d.games === 1 ? "" : "s"}, last ${d.days} days`;
+      const P = d.per_game, S = d.squad || {}, sq = (key) => S[key] ?? null;
+      const sqDealt = S.games ? ((S.gun || 0) + (S.ability || 0) + (S.melee || 0) + (S.misc || 0)) / S.games : null;
+      const tile = (label, val, cmp, tip) => h("div", { class: "ftile", title: tip }, h("span", {}, label), h("b", {}, val), cmp);
+      const tiles = h("div", { class: "ftiles" },
+        tile("Hero damage / game", k(P.dealt), vs(P.dealt, sqDealt), "Damage you dealt to enemy heroes, per game"),
+        tile("Damage taken / game", k(P.taken), vs(P.taken, sq("taken"), false), "Damage enemy heroes dealt to you, per game (troopers, guardians and camps not included)"),
+        tile("Healing teammates / game", k(P.heal_team), vs(P.heal_team, sq("heal_team")), `Healing you gave teammates. You also healed yourself for ${k(P.heal_self)} per game.`),
+        tile("Crowd control / game", `${(P.cc / 1000).toFixed(1)}s`, S.cc ? vs(P.cc / 1000, S.cc / 1000) : "", `Seconds of stun, slow, root, silence, sleep and tether you put on enemy heroes. You took ${(P.cc_taken / 1000).toFixed(1)}s per game.`));
+      const mixes = h("div", { class: "fmixes" }, h("h4", {}, "How you deal damage"), mixBar(d.mix, "you"), h("div", { class: "fmixl" }, h("span", {}, "You"), mixBar(S, "sq"), h("span", {}, "Squad")),
+        h("div", { class: "fkey" }, ...KINDS.slice(0, 3).map(([, l, col]) => h("span", {}, h("i", { style: `background:${col}` }), l))));
+      const srcMax = Math.max(1, ...d.sources.map((s) => s.per_game));
+      const sources = h("div", { class: "fsrc" }, h("h4", {}, "Your damage comes from"), ...d.sources.map((s) => h("div", { class: "fsr" },
+        s.image ? h("img", { src: s.image, alt: "", loading: "lazy" }) : h("span", { class: "fsi " + s.kind }, s.kind === "gun" ? "⌖" : "✦"),
+        h("div", { class: "fsn" }, h("b", {}, s.name), h("small", {}, s.kind === "gun" ? "weapon" : s.kind)), h("div", { class: "fhb" }, h("i", { style: `width:${s.per_game / srcMax * 100}%;background:${s.kind === "gun" ? "var(--ink)" : s.kind === "item" ? "var(--lane-g)" : "var(--lane-b)"}` })),
+        h("span", { class: "fhv", title: `${pct(s.share)} of your hero damage` }, k(s.per_game)))), h("p", { class: "fine" }, "Hero damage per game, crits counted with the gun."));
+      box.replaceChildren(tiles, h("div", { class: "fgrid" }, h("div", {}, mixes, sources),
+        h("div", {}, h("div", { class: "fside" }, h("h4", {}, "Hurts you most"), heroList(d.hurts_you, "Damage they dealt you")), h("div", { class: "fside" }, h("h4", {}, "You hurt most"), heroList(d.you_hurt, "Damage you dealt them")))),
+        h("p", { class: "fine" }, "From each match's damage breakdown (deadlock-api). Hero lists: average per game you faced that hero, at least 3 games."), pend);
+    } catch (e) { box.classList.remove("ld"); showError(box, e); }
+  }
+  load();
+}

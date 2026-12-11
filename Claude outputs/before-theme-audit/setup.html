@@ -1,0 +1,60 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><script>try{if(!sessionStorage.getItem("ss.booted")&&!matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("booting")}catch(e){}</script><meta name="viewport" content="width=device-width,initial-scale=1"><title>Setup · Soul Scribe</title><link rel="icon" type="image/png" href="/img/favicon.png"><link rel="stylesheet" href="/css/app.css"><script src="/js/vt.js"></script><link rel="modulepreload" href="/js/app.js"><link rel="modulepreload" href="/js/game.js">
+<style>
+.steps{display:grid;gap:16px;max-width:820px}.step{display:grid;grid-template-columns:56px 1fr;gap:16px;align-items:start}.step .n{width:48px;height:48px;border-radius:50%;background:#1f2230;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-family:var(--fh);font-size:22px;color:var(--muted)}
+.step.done .n{background:var(--win);color:#06130a;border-color:var(--win)}.step.done .n::before{content:"✓"}.step.done .n span{display:none}
+.step h2{margin:0 0 6px}.step .card{margin:0}.status{font-size:13px;margin-top:8px}
+</style></head>
+<body><main>
+<h1>Get set up</h1><p class="muted">Three steps, about two minutes. Soul Scribe tracks your Deadlock games, shows the squad leaderboard, and keeps your builds.</p>
+<div class="steps">
+<div class="step" id="s1"><div class="n"><span>1</span></div><div class="card"><h2>Sign in through Steam</h2><p>This tells us which Steam account is yours. We never see your password; Steam hands back only your public ID. Your match history imports straight away.</p>
+<p id="s1a"><a href="/api/auth/steam/login"><img src="https://community.cloudflare.steamstatic.com/public/images/signinthroughsteam/sits_01.png" alt="Sign in through Steam" style="height:35px"></a></p><p id="s1s" class="status muted"></p></div></div>
+<div class="step" id="s2"><div class="n"><span>2</span></div><div class="card"><h2>Install the match uploader</h2>
+<p>Valve doesn't publish match lists. A game only reaches Soul Scribe once someone in it uploads it, so this small background tool does that for you. One upload covers all 12 players in the game.</p>
+<p><a class="dl" id="dlLink" href="https://github.com/andrewtkeezer-ops/deadlock-uploader/releases/latest/download/soul-scribe-setup.exe">Download the Soul Scribe uploader (.exe)</a> <span class="muted" id="dlNote" style="font-size:12px;margin-left:8px">The squad's own build of the open-source deadlock-api-ingest tool.</span></p>
+<ol><li>Run the downloaded <code>soul-scribe-setup.exe</code>. If Windows warns, choose <strong>More info → Run anyway</strong>. <strong>Have the official uploader installed?</strong> Uninstall it first so two aren't running. After that, the uploader's window shows <strong>Update now</strong> whenever there's a new version.</li>
+<li>When you sign in to Steam, tick <strong>Remember me</strong>. While Deadlock is closed, the uploader uses that saved sign-in to ask Steam for games you and your Steam friends played that haven't been uploaded yet.</li>
+<li>Leave it running after you quit the game. It starts on login and catches up every 30 minutes.</li></ol>
+<div id="forkBox" style="margin-top:14px;padding:14px 16px;border:1px solid var(--line2);border-radius:12px;background:rgba(255,255,255,.03)"><span class="sticker gold" style="margin-bottom:10px">Why ours</span>
+<p style="margin:8px 0">Same tool as the official deadlock-api-ingest, plus: <b>Send to game</b> (builds you send from the Builds page land in your Deadlock build menu), the squad's games uploaded first, a catch-up pass about 45 seconds after you close Deadlock, and updates that follow Soul Scribe's releases.</p>
+<p class="muted" style="margin:8px 0 0;font-size:12px">It isn't code-signed: Windows will ask <strong>More info → Run anyway</strong>, and Smart App Control blocks it. If that stops you, the <a id="offLink" href="https://github.com/deadlock-api/deadlock-api-ingest/releases/latest/download/deadlock-api-ingest-setup.exe">official uploader</a><span id="offNote"></span> uploads games just as well, without Send to game.</p></div>
+<div class="card" style="margin:12px 0;background:rgba(255,255,255,.03)"><strong>Missing older games?</strong> Run this once in PowerShell to recover them from Steam:
+<div style="display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap"><code id="backfill" style="flex:1;min-width:0;overflow-x:auto;white-space:nowrap;padding:8px 10px;background:#0d0f15;border-radius:6px">irm https://raw.githubusercontent.com/deadlock-api/deadlock-api-ingest/master/fetch-own-matches.ps1 | iex</code><button id="copyBf" type="button">Copy</button></div></div>
+<p><strong>Squad tip:</strong> add each other as Steam friends. Anyone running the uploader then also picks up their friends' games, so the whole squad stays covered.</p>
+<p class="muted" style="font-size:13px">Sends match IDs and match keys, your Steam ID and your Steam friends' IDs. Your Steam password and saved sign-in never leave your PC. Open source.</p>
+<p id="s2s" class="status muted"></p></div></div>
+<div class="step" id="s3"><div class="n"><span>3</span></div><div class="card"><h2>Play, then check the leaderboard</h2><p>The site re-syncs everyone hourly, so uploaded games show up within the hour. Your <a id="mylink" href="/">profile</a> shows your rank, heroes and matches; <a href="/library.html">Builds</a> is where you keep and share builds.</p><p id="s3s" class="status muted"></p></div></div>
+</div>
+<h2 id="coverage">Squad coverage</h2>
+<p class="muted" style="margin-top:-4px">Who's getting their games in. Soul Scribe checks two places every 10 minutes: each player's match history, and its own feed of every full match record the squad appears in (rescues games someone else uploaded).</p>
+<div class="card"><div class="cov" id="cov">Loading…</div><div class="cov-foot" id="covFoot"></div></div>
+</main>
+<script type="module">
+// Main download = the Soul Scribe uploader (our fork); the official tool is the fallback link.
+const fmtDay = (t) => new Date(t).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+import("/js/app.js").then(async ({ uploaderFork }) => { try { const f = await uploaderFork(); if (!f.available) return; const a = document.getElementById("dlLink"); a.href = f.download_url; a.textContent = `Download the Soul Scribe uploader (v${f.version}${f.size ? `, ~${Math.round(f.size / 1048576)} MB` : ""})`; a.addEventListener("click", () => { try { localStorage.setItem("ss.uploader.ack", f.version); } catch {} });
+  document.getElementById("dlNote").textContent = `Released ${fmtDay(f.published_at)}. Its status window (Start menu → Deadlock API Ingest) shows your version bottom-left.`; } catch {} });
+import("/js/app.js").then(async ({ uploaderLatest }) => { try { const rel = await uploaderLatest(); document.getElementById("offLink").href = rel.download_url; document.getElementById("offNote").textContent = ` (v${rel.version})`; } catch {} });
+document.getElementById("copyBf").onclick = async (e) => { try { await navigator.clipboard.writeText(document.getElementById("backfill").textContent); e.target.textContent = "Copied"; } catch { e.target.textContent = "Select and copy"; } setTimeout(() => (e.target.textContent = "Copy"), 2000); };
+
+import { api, h, $, ago, me, shell, showError } from "/js/app.js";
+shell("/setup.html");
+const st = new URLSearchParams(location.search).get("steam");
+if (st) $("#s1s").innerHTML = st === "failed" ? '<span class="error">Steam sign-in could not be verified. Try again.</span>' : "Steam sign-in was cancelled.";
+try { const m = await me(); if (m.account_id) { $("#s1").classList.add("done"); const p = (await api("/players")).find((x) => x.account_id === m.account_id); $("#s1a").hidden = true; $("#s1s").textContent = `Signed in as ${p?.name ?? m.account_id}.`; $("#mylink").href = `/player.html?id=${m.account_id}`;
+  const d = await api(`/players/${m.account_id}`); const cv = d.coverage; if (cv && cv.checked) { if (cv.with_stats === cv.checked) { $("#s2").classList.add("done"); $("#s2s").textContent = `Working: all of your last ${cv.checked} games have full stats.`; } else if (cv.with_stats) { $("#s2").classList.add("done"); $("#s2s").textContent = `Mostly working: ${cv.with_stats} of your last ${cv.checked} games have full stats. For the rest, open the game's Match History and press Watch Replay, or just keep the uploader running — it catches up after each session.`; } else $("#s2s").textContent = `Not working yet: none of your last ${cv.checked} games have full stats. Make sure the uploader is running (Task Manager → Deadlock API Ingest) and open one of them in the game's Match History → Watch Replay.`; } else if (d.ingest?.active) { $("#s2").classList.add("done"); $("#s2s").textContent = "Uploader seen recently."; } else $("#s2s").textContent = "Uploader not detected yet. It can take a few minutes after install.";
+  const newest = d.matches[0]?.start_time;
+  if (newest && Date.now() / 1000 - newest > 86400) $("#s2s").append(h("div", { class: "error", style: "margin-top:6px" }, `Your newest game here is from ${ago(newest)}. If you've played since, update the uploader (step 2 above) and run the backfill command.`));
+  if (d.matches.length) { $("#s3").classList.add("done"); $("#s3s").textContent = `${d.matches.length} matches tracked.`; } } } catch {}
+
+// squad coverage
+(async () => { const el = $("#cov"); try { const d = await api("/players/coverage"); const now = Date.now() / 1000;
+  el.replaceChildren(...d.players.map((p) => { const lu = p.ingest?.last_upload_at ? (typeof p.ingest.last_upload_at === "number" ? p.ingest.last_upload_at : Date.parse(p.ingest.last_upload_at) / 1000) : null;
+    const quiet = !p.last_game || now - p.last_game > 7 * 86400, upOk = !!p.ingest?.active;
+    const [cls, txt] = !p.total ? ["bad", "No games yet"] : quiet && !upOk ? ["bad", "Uploader not seen"] : quiet ? ["warn", "No games this week"] : !upOk ? ["warn", "Covered by friends"] : ["ok", "All good"];
+    return h("div", { class: "row" }, p.avatar_url ? h("img", { class: "av", src: p.avatar_url, alt: "" }) : h("span"), h("div", { class: "nm" }, h("a", { href: `/player.html?id=${p.account_id}` }, h("b", {}, p.name)), h("span", {}, p.last_game ? `Last game ${ago(p.last_game)}` : "No games stored", lu ? ` · last upload ${ago(lu)}` : " · uploader never seen")),
+      h("div", { class: "k" }, h("b", {}, String(p.g7)), h("span", {}, "7 days")), h("div", { class: "k" }, h("b", {}, String(p.g30)), h("span", {}, "30 days")), h("div", { class: "k" }, h("b", { style: p.feed30 ? "color:var(--lane-y)" : "" }, String(p.feed30)), h("span", {}, "via feed")),
+      h("span", { class: `st ${cls}` }, txt)); }));
+  $("#covFoot").textContent = [d.sync?.at ? `Last sync ${ago(d.sync.at)}` : "", d.feed?.at ? `feed checked ${d.feed.checked} squad matches, found ${d.feed.found} new` : "", "\"via feed\" = games the feed found that match history didn't have (30 days)."].filter(Boolean).join(" · ");
+} catch (e) { showError(el, e); } })();
+</script></body></html>

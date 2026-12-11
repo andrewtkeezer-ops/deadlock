@@ -8,7 +8,7 @@ main{max-width:none;padding:0;height:100vh;display:flex;flex-direction:column;ov
 /* grid of all heroes, no scrolling */
 .gridwrap{padding:4px 18px 22px 28px;display:flex;flex-direction:column;min-height:0}
 .grid-h{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;flex:1;min-height:0;align-content:start}@media(min-height:1000px) and (min-width:1500px){.grid-h{grid-template-columns:repeat(7,1fr)}}
-.hc{aspect-ratio:3/4;border-radius:7px;overflow:hidden;cursor:pointer;position:relative;border:2px solid rgba(255,255,255,.07);background:#0a0b0f;transition:transform .18s var(--ease),border-color .18s,box-shadow .18s,opacity .25s,filter .25s}
+.hc{aspect-ratio:3/4;border-radius:7px;overflow:hidden;cursor:pointer;position:relative;border:2px solid rgba(255,255,255,.07);background:#0b0b0b;transition:transform .18s var(--ease),border-color .18s,box-shadow .18s,opacity .25s,filter .25s}
 .hc img{width:100%;height:100%;object-fit:cover;display:block}.hc:hover,.hc.active{transform:scale(1.08);border-color:var(--accent);z-index:2;box-shadow:0 10px 24px rgba(0,0,0,.65),0 0 18px rgba(232,199,106,.25)}
 .hc.locked{border-color:#fff;box-shadow:0 0 0 2px var(--accent),0 0 24px rgba(232,199,106,.6)}.hc.locked::before{content:"🔒";position:absolute;top:3px;right:4px;font-size:11px;z-index:2;filter:drop-shadow(0 1px 2px #000)}
 .hc .wr{position:absolute;left:0;right:0;bottom:0;font-size:9px;text-align:center;background:linear-gradient(transparent,rgba(0,0,0,.9));padding:12px 0 2px;letter-spacing:.06em;text-transform:uppercase;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

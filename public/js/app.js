@@ -305,7 +305,7 @@ function pageHeader() {
 /** Site-wide "alive" layer: pointer spotlight + tilt on glass, scroll reveals, loading shimmer, cursor halo. (Searchlight beams are pure CSS in .atmo.) */
 function alive() {
   const fine = matchMedia("(hover:hover) and (pointer:fine)").matches;
-  const SURF = ".card,.sec,.ab,.st,.tile,.hcard,.bc", TILT = ".ab,.st,.tile";
+  const SURF = ".card,.sec,.ab,.st,.tile,.hcard,.bc", TILT = ".ab,div.st,.tile"; // span.st = Setup's status pills: no tilt
   if (fine) {
     const halo = h("div", { class: "halo" }); document.body.append(halo);
     let hx = innerWidth / 2, hy = innerHeight / 2, tx = hx, ty = hy;

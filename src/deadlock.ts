@@ -126,7 +126,9 @@ export class DeadlockApi {
     return this.get<HeroSynergyStat[]>(`/v1/analytics/hero-synergy-stats`, q, 12 * 3600);
   }
   itemStats(q: Record<string, string | number | undefined> = {}) {
-    return this.get<ItemStat[]>(`/v1/analytics/item-stats`, q, 6 * 3600);
+    // hero_id / account_id are deprecated on item-stats (2026-12); the plural forms give identical results.
+    const { hero_id, account_id, ...rest } = q;
+    return this.get<ItemStat[]>(`/v1/analytics/item-stats`, { ...rest, hero_ids: rest.hero_ids ?? hero_id, account_ids: rest.account_ids ?? account_id }, 6 * 3600);
   }
   killDeathStats(q: Record<string, string | number | undefined> = {}) {
     return this.get<KillDeathStat[]>(`/v1/analytics/kill-death-stats`, q, 12 * 3600);
